@@ -247,6 +247,24 @@ Q15_CURRENT_BODY = (
     "missing keeps the habit from running only in your head."
 )
 
+# The ENTIRE raw q15 file — frontmatter and body together — recorded before
+# this item's PR. q15 is intentionally left untouched, so the whole file must
+# match this fixed copy exactly, not just its body. This guards against a
+# frontmatter (style/question/slug/mode/archetypes) change slipping in while
+# the body test would still pass.
+Q15_CURRENT_RAW = (
+    "---\n"
+    "layer: behavior\n"
+    "question: 15\n"
+    "slug: grow_network_intentionally\n"
+    "mode: using\n"
+    "archetypes: [connector, community_builder]\n"
+    "---\n"
+    "You already think intentionally about growing your network — put it on "
+    "paper. A simple quarterly check of who's in your corner and who's "
+    "missing keeps the habit from running only in your head.\n"
+)
+
 
 # ---------------------------------------------------------------------------
 # AC1: each of the 14 action-plan files contains both a reflective/affirming
@@ -276,6 +294,18 @@ def test_action_plan_file_has_reflection_and_a_timeframe_marker(filename):
 def test_q15_grow_network_intentionally_using_is_unchanged():
     assert _body_of(Q15_FILE) == Q15_CURRENT_BODY, (
         "q15 should be untouched; its body must still be the original text"
+    )
+
+
+def test_q15_grow_network_intentionally_using_entire_file_is_unchanged():
+    """Compare the WHOLE raw q15 file (frontmatter + body together) against a
+    fixed pre-PR copy, not just the body. Guards against a frontmatter
+    (style/question/slug/mode/archetypes) change slipping in that a body-only
+    test would miss."""
+    raw = (CONTENT_LIBRARY_DIR / Q15_FILE).read_text(encoding="utf-8")
+    assert raw == Q15_CURRENT_RAW, (
+        "q15 must be byte-for-byte identical to its original pre-PR content, "
+        "frontmatter and body alike"
     )
 
 
