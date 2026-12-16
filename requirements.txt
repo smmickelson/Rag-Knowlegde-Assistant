@@ -20,3 +20,7 @@ streamlit
 
 # --- item 02: local vector store for action-item content ---
 chromadb
+# Pinned: tokenizers 1.0.0 removed enable_truncation(), which chromadb's
+# default embedding function still calls. 0.23.3 is the version that passes
+# locally and in the last green CI run.
+tokenizers==0.23.3
