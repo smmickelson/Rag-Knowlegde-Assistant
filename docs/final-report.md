@@ -1,95 +1,333 @@
-<!-- Course: Stage 4. Section weights below match the grading rubric. Spend your
-     effort accordingly. Section 3 is worth more than the rest combined.
-     See docs/course/DELIVERABLES.md -->
+# Final Report: Werk It Girls Networking Assessment, Personalized with RAG
 
-# Final report
+| | |
+|---|---|
+| **Author** | Sharon Mickelson |
+| **Course** | Thinking with Machines (CSCI 2521), University of Minnesota |
+| **Stage** | 4: Final demo and written report |
+| **Date** | 2026-12-16 |
+| **Repository** | https://github.com/smmickelson/Rag-Knowlegde-Assistant |
+| **Original quiz (unchanged)** | https://tools.werkitgirls.com |
 
-**Project:**
-**Author:**
-**Date:**
+## Read this first
 
----
-
-## 1. What this project is *(overview)*
-
-<!-- A page. What it does, who it's for, what state it's in. Assume the reader
-     has not seen your proposal. -->
-
-## 2. Status against the original acceptance criteria *(25%)*
-
-<!-- Go through docs/backlog.md item by item. Be honest. An unmet condition
-     with a clear account of what you tried is worth far more than a vague claim
-     that everything works. -->
-
-| # | Feature | Original acceptance criteria | Met? | If not: what I tried, and what stopped me |
-|---|---|---|---|---|
-| 1 |  |  | yes / partly / no |  |
-| 2 |  |  |  |  |
-| 3 |  |  |  |  |
-
-**Cut on purpose:** <!-- Features you dropped, and the reasoning. Cutting scope
-deliberately is a legitimate engineering decision. Say so. -->
-
-## 3. User feedback, and what it changed *(40%, the largest single section)*
-
-<!-- Pull from docs/feedback-log.md. Don't just summarize what people said.
-     show the chain: comment → decision → revised acceptance criteria → new or changed
-     test → code. That chain is what's being graded. -->
-
-### What the testers found
-
-### What I changed, and what it cost
-
-| Comment | Decision | Acceptance criteria added or revised | Test added or changed |
-|---|---|---|---|
-|  |  |  |  |
-|  |  |  |  |
-
-### What I decided not to change, and why
-
-### Alpha → final: everything that changed
-
-<!-- CHANGELOG.md should already have most of this. Summarize it here and link. -->
-
-## 4. How this got built, and how AI was used *(part of the process grade)*
-
-<!-- Pull from docs/dev-log.md. Specifics beat generalities:
-     - Where did the routine catch something you would have missed?
-     - Where did an assistant confidently do the wrong thing?
-     - What did the question round find that you hadn't thought of?
-     - Did the stop-and-read pause ever change your mind about a test? -->
-
-## 5. Reflection *(15%)*
-
-<!-- The honest section. What would have made you more effective? -->
-
-**What I got better at:**
-
-**Where my lack of technical knowledge cost me time:**
-<!-- Be specific. "I didn't understand what an error message meant, so I pasted
-     it back four times instead of reading it" is a real answer. -->
-
-**What I'd learn first if I kept going:**
-
-**What I now think about building software this way:**
-<!-- Not the answer you think is wanted. What you actually concluded. -->
+- **Shipped:** the quiz screen, scoring, personalized result content retrieved from a content library, the two alpha-feedback fixes I completed (the Retake button move and the content-text rewrite), and 375 passing tests.
+- **Not finished:** the style-name emphasis fix from alpha feedback (item 4i), the written result generated through TensorX (item 4b), stale-cache detection (item 21), and the other items in Section 6. None of them changes what v1 does. Each is cosmetic or part of v2, which needs more time, and the architecture was built with v2 in mind.
+- **The feedback chain** is in Section 4. It traces alpha comments to decisions, revised acceptance criteria, tests and code: two complete chains and one that is not finished.
 
 ---
 
-## Appendix: demo notes
+## 1. Project overview
 
-<!-- The live demo includes a sabotage round: something in your running app gets
-     broken, and you predict which tests will fail and how, before running them.
+### 1.1 What this is
 
-     You cannot prepare for the specific sabotage. You can prepare by knowing
-     what each of your tests actually covers. This table is that preparation. -->
+Werk It Girls is a professional development brand for women. Its networking self-assessment is a 15-question quiz that places a person into one of four networking styles: **The Connector, The Cultivator, The Opportunity Seeker, and The Community Builder.** Each answer scores 1 to 4 (maximum 60), and the winning style gets a tier: below 12 is low, 12 to 19 is mid, and 20 or more is high. The quiz is live at tools.werkitgirls.com, ungated, with no data collection. It gave generic feedback by bucket (style plus tier), so two people in the same bucket saw the same advice.
 
-| If this broke... | These tests would fail | And the message would say roughly |
+This project adds a **personalization engine** behind that quiz. **RAG** (retrieval-augmented generation) means the app first looks up the most relevant passages from a curated library and builds the answer from them. The benefit here is traceability: every piece of advice comes from a file I wrote, and the app can say which one. The finished app does the lookup half and shows the retrieved passages directly. The step that writes new text from them (item 4b) is not built.
+
+### 1.2 What the finished app does
+
+The app runs locally with `streamlit run app.py`, and testers and the demo used it that way.
+
+1. **Intro screen.** The networking philosophy text, shown once before the quiz.
+2. **Quiz screen.** Fifteen questions with answers 1 to 4, a progress indicator, no pre-selected answers, and Submit disabled until all 15 are answered.
+3. **Result screen.** The winning style's name and tagline, the raw overall score (for example "46 / 60"), the style's identity and strengths side by side, and an action-plan block with three ranked next steps to choose from. A status line changes once a choice is made. One Retake button sits at the very bottom.
+4. **Graceful fallback.** If the content library cannot load, the quiz still works and shows the style and tier result without personalization.
+
+### 1.3 How it works
+
+```
+ 15 quiz answers (each 1 to 4)
+          |
+          v
+ Scoring (Python)  ->  four style totals, overall score, winning style, tier
+          |
+          v
+ Retrieval         ->  asks the content library's search index for:
+          |              - the philosophy text (always)
+          |              - the winning style's identity and strengths text
+          |              - 3 behavior suggestions, limited to that style and to
+          |                "building" or "using" content (chosen from the tier),
+          |                then ranked by the user's full four-style score pattern
+          v
+ Result screen (Streamlit, app.py)
+```
+
+The **content library** is markdown files in `content_library/`, layered as philosophy, archetype (identity and strengths) and behavior (concrete next steps). Each file is cut into **chunks**, and each chunk is turned into a list of numbers that captures its meaning (an **embedding**). A local database called **Chroma** stores them and finds the nearest matches. The stack is Python, Streamlit, ChromaDB, pytest and GitHub Actions.
+
+### 1.4 Two delivery phases: v1 and v2
+
+I scoped the project into two phases on purpose. **v1**, the version in this report, takes the quiz, scores it, and shows personalized content retrieved at the style-and-tier level, ranked by the user's full score pattern. **v2** adds the pieces that need more time: a written result generated by an AI model, a public deployment, logging of which content led to each result, and a free-text "ask a question" feature. Section 6 explains how the architecture was built with v2 in mind. I explained the v2 plan, and how the architecture grew to include the markdown content files once retrieval was built, to the testers.
+
+---
+
+## 2. How it was built, and how I used AI
+
+### 2.1 The routine
+
+Every backlog item followed the routine in `docs/course/routine.md`, which the pull request template enforces:
+
+1. **Question round.** A second AI reviews the spec and asks questions, and every answer is recorded in the spec.
+2. **Tests first, and they fail.** Tests are written before any implementation.
+3. **The pause.** I read plain-English descriptions of each test against the acceptance criteria and approve before anything is built.
+4. **Build.** The code is written so every test passes, with no existing test modified.
+5. **Review.** Separate reviewers each get one concern (security, spec match, test quality), and every comment needs a reply.
+6. **Before merging.** Full suite passes, backlog and changelog updated, diff small enough to read in one sitting.
+
+### 2.2 Who did what
+
+| Job | Tool | What it did |
 |---|---|---|
-|  |  |  |
-|  |  |  |
-|  |  |  |
+| Coach and facilitator | Claude | Walked me through the process, drafted and checked specs, checked test descriptions against specs |
+| Writes the tests | DeepSeek (in Kilo, a VS Code extension) | Wrote the failing tests |
+| Implementation and repo chores | Claude Code | Wrote the code, ran things in the repo, handled commits, pushes and doc edits |
+| Question round and reviewer | ChatGPT | Asked the spec questions and reviewed for gaps and weak tests |
 
-**Tests that cover nothing** <!-- Parts of the app where a break would go
-undetected. Knowing your own blind spots is worth more in the demo than
-pretending you have none. -->
+The arrangement changed during the semester: early on DeepSeek was the builder and Claude wrote the tests (Claude wrote item 1's tests). `CLAUDE.md` assigns test writing to DeepSeek, but the commit trailers for the item 4h red-phase commit (`41264db`) and both item 20 commits (`2b4916f`, `c175509`) credit Claude as co-author, so for those items Claude Code wrote or helped write the tests. My own role was to decide, read and approve: I approved test descriptions at the pause, replied to review comments, tested in the browser by hand, chose what to defer, and wrote the acceptance criteria.
+
+### 2.3 What the reviews caught
+
+Across the five items that record their findings in the changelog, review found **28 problems that were fixed before merging**. A few that show the range:
+
+- **Weak tests.** A tie-break test in item 3 passed even with the tie-break logic removed, and a test in item 2a compared a result against itself. Both were rewritten.
+- **Data safety.** In item 2b, a build could overwrite an unrelated store, and a reader could briefly see no store during a swap.
+- **Security.** Item 3 stopped echoing attacker-supplied key names into error messages, and item 2b closed a window where a symlink could be swapped in between a file check and the read.
+- **Found only by a human in a browser.** Two Retake bugs in item 18a (stale result text, checkmarks that did not clear) and a missing full-card highlight in item 4g, where tests passed but the screen was wrong.
+
+**Scale:** 18 pull requests merged (#1 to #18), 169 commits on `main`, and 375 passing tests, up from 41 at item 1.
+
+---
+
+## 3. How the tests work
+
+I wrote the tests before the code so they describe what the spec requires, not what the code happens to do. Running them first and watching them fail proves each one can fail, which two weak tests caught in review (a tie-break test that passed with the logic removed, and a test that compared a result with itself) never could. At the pause, I read each test's plain-English description against the acceptance criteria before anything is built.
+
+The suite has 10 test files in `tests/`. A normal run gives 375 passed and 47 skipped, with no failures (the skips are explained in Section 6). A GitHub Actions workflow runs the full suite on every pull request, and it caught a real problem on 2026-12-16 (Section 5.3).
+
+---
+
+## 4. Stage 3 feedback: from comment to code
+
+### 4.1 How feedback was collected
+
+Alpha testing took place on 2026-11-19 with two testers, Olivina and Aayush, who took the assessment on the locally running app. The seven numbered comments are in `docs/feedback-log.md`. The log, README polish and backlog updates were committed on the alpha day (`e49c0f5`), ahead of the 11/20 deadline, and reached `main` on 2026-11-21 through PR #15. Two testers is fewer than I wanted: backlog item 9 ("5+ alpha testers") is not started.
+
+### 4.2 The feedback log at a glance
+
+| # | Tester | What they said | Decision | Backlog item | Status |
+|---|---|---|---|---|---|
+| 1 | Olivina | Had to scroll back up to find Retake, and suggested it also appear at the bottom | Fix it (both testers struggled) | 4h | Shipped, PR #15 |
+| 2 | Olivina | Wants the style name bolder and more prominent | Fix it | 4i | **Not built** |
+| 3 | Olivina | Superpower and growth text was too much to read; shorter, or remove | Fix it, by shortening | 4j, folded into 20 | Shipped, PR #16 |
+| 4 | Aayush | Real trouble finding Retake; called it tricky | Same as #1 | 4h | Shipped, PR #15 |
+| 5 | Aayush | Superpower and growth boxes were too much to read | Same as #3 | 4j, folded into 20 | Shipped, PR #16 |
+| 6 | Aayush | Archetype name too small | Same as #2 | 4i | **Not built** |
+| 7 | Aayush | Wanted to see the other three archetypes and his second-closest | **No**, keep the single-result design | None | Declined for v1 |
+
+### 4.3 Chain A: the Retake button (item 4h), complete
+
+**Comment.** #1 (Olivina) and #4 (Aayush): Retake was hard to find at the top of a long results page.
+
+**Decision.** The log recorded adding a Retake action near the bottom as well. While writing the spec I changed that to moving the single button and removing the top one. The spec's Notes give the reason: moving it addresses the complaint more directly than adding a second button would.
+
+**Revised acceptance criteria.** The original backlog criterion, written on the alpha day:
+
+> It's done when a Retake action also appears near the bottom of the results screen, below the action-plan section, and behaves identically to the existing top Retake button.
+
+The spec (`specs/4h-retake-button-bottom.md`) replaced it with six criteria, and the backlog row was amended on 2026-11-21, leaving the original in place so the change is visible:
+
+> Amended 2026-11-21: the spec moved the button rather than adding a second one. There is exactly one Retake button, at the very bottom of the page, after the action-plan status line, or after the retrieval-error message if personalized content failed to load. The top button is removed, and Retake clears everything back to a blank quiz exactly as before.
+
+**Tests.** Each of the six criteria has its own test in `tests/test_retrieval_wiring.py`:
+
+| Spec criterion | Test |
+|---|---|
+| 1. A "Retake" button exists once a result exists | `test_retake_button_exists_and_is_labeled_exactly_retake_when_result_present` |
+| 2. It is the last element, right after the status line | `test_retake_button_is_the_last_element_immediately_after_the_status_line` |
+| 3. There is none at the top | `test_no_retake_button_at_the_top_under_the_title` |
+| 4. There is exactly one | `test_exactly_one_retake_button_when_a_result_is_present` |
+| 5. There is none before a result exists | `test_no_retake_button_appears_before_a_result_exists` |
+| 6. Clicking it clears all answers, the result, the retrieved content and the behavior choice, and makes the questions editable again | `test_clicking_retake_clears_state_and_makes_questions_editable_again` |
+
+The routine ran in order: commit `41264db` added the spec and the six tests, and they failed (red); `0e552fd` built the change (green); `79b68f8` came from review and added two regression tests (retrieval-failure path, behavior choice cleared), which passed immediately because the code already handled those cases. PR #15 added 191 lines to the test file and removed none, so **no existing test was modified**.
+
+**Code.** PR #15. The button is created once at line 265 of `app.py`, and the reset function `_clear_for_retake` is at line 149. The shipped behavior differs from both the log's decision and the first criterion, and that change is documented in the amendment.
+
+### 4.4 Chain B: text too long, then the content library (items 4j and 20), complete
+
+**Comment.** #3 (Olivina) and #5 (Aayush): the superpower and growth text was too much to read. On 2026-11-22 I also compared the live app side by side with the original quiz and found the action-plan suggestions fell short of the original too.
+
+**Decision.** Fix both together, by shortening. They share a root cause (the content library text), so I folded 4j into item 20. The fix is text only, with no changes to retrieval, scoring or file tagging.
+
+**Revised acceptance criteria** (backlog item 20):
+
+> It's done when each "using"-mode action file pairs a reflective statement with one concrete, time-bound action (matching the live HTML's proven wording as closely as possible), the superpower and growth-opportunity text for all 4 styles matches the live HTML's tighter, single-sentence wording, and no changes are made to retrieval logic, scoring, or file tagging — text only.
+
+**Tests.** PR #16 added one file, `tests/test_content_library_html_parity.py` (46 cases), and modified no existing test: 14 cases check each "using"-mode file for a reflection and a time-bound action, 8 check that identity and strengths text matches the replacement wording, 22 check that file tagging did not change, and 2 guard a file that intentionally stays as it was. The tests lock the wording in place but cannot judge whether it reads well. That was a human comparison against the live tool.
+
+**Code.** PR #16 (2026-11-28): 22 `content_library/` files changed, 14 behavior files and 8 archetype files (commits `2b4916f`, `e51df48`, `c175509`).
+
+**What fixing it exposed.** The app only builds its local search index when `data/content_library` does not exist, and no test checks the cached path. If content is edited and the index is not rebuilt, the app quietly serves old text with zero test failures. I logged this as item 21. It is not built.
+
+### 4.5 Chain C: the style name is too small (item 4i), not complete
+
+**Comment.** #2 (Olivina) wanted the style name bolder and more prominent, and #6 (Aayush) said the archetype name was too small.
+
+**Decision and criteria.** Fix it, logged as item 4i with this criterion (written, not revised):
+
+> It's done when the networking style name is shown in a visually larger and/or bolder style than the surrounding text, with a test confirming the increased emphasis (e.g. a heading-level or distinct styling marker) is present.
+
+**Test and code.** Neither was written. Item 4i is cosmetic: the result is correct and complete without it, so it does not change what v1 does. After the Retake change (4h) and the content rewrite (item 20), I left it for the next phase. The criterion is already testable, and the code change is small.
+
+### 4.6 Feedback I chose not to act on
+
+Comment #7 (Aayush) asked to see the other three archetypes and his second-closest style. The original quiz already showed how a user stacked up against the other archetypes, so this was a gap against the original that the build never carried over, not a new idea (Section 8.4). I declined it for v1 and kept the single-result screen, because a ranked comparison raises design questions (ties for second place, a more cluttered result screen) that deserve their own spec.
+
+### 4.7 Where each chain stands
+
+| Chain | Comment | Decision | Revised criteria | Test | Code |
+|---|---|---|---|---|---|
+| A: Retake (4h) | #1, #4 | Yes (changed between log and spec) | Yes (amended 2026-11-21) | Yes, 8 new, none modified | Yes, PR #15 |
+| B: Text (4j, 20) | #3, #5 | Yes | Yes | Yes, 46 new cases, none modified | Yes, PR #16 |
+| C: Style name (4i) | #2, #6 | Yes | Yes | **No** | **No** |
+| Declined | #7 | No, with reason | n/a | n/a | n/a |
+
+---
+
+## 5. What changed between alpha and final
+
+The authoritative record is `CHANGELOG.md`. Version 0.1.0 (2026-11-19) is the alpha classmates tested, and everything under "Unreleased" happened after that test.
+
+### 5.1 Alpha (0.1.0): what testers saw
+
+A quiz screen with progress indicator and gated Submit, scoring with input validation, a result screen with personalized content from the content library (item 4e), and result polish from item 4g (style tagline, raw score instead of a tier label, side-by-side identity and strengths, a styled action-plan block). The only Retake button was at the top of the page.
+
+### 5.2 After alpha
+
+| Change | Source | Evidence | Date |
+|---|---|---|---|
+| README polish, alpha-testing task list, real feedback log and backlog updates | Stage 3 deliverables | `cf06abb`, `e49c0f5`; on `main` via PR #15 | Committed 2026-11-19, on `main` 2026-11-21 |
+| Retake moved from top to bottom, exactly one button; 8 new tests | Comments #1, #4 | PR #15 | 2026-11-21 |
+| 22 content library files rewritten to match the live quiz; 46 new test cases | Comments #3, #5, and my own comparison with the live tool | PR #16 | 2026-11-28 |
+| Changelog audited against all PRs; backlog rows 4h and 20 marked shipped | Review of my own documentation | PR #17 | 2026-12-16 |
+| CI fix: `tokenizers` pinned to 0.23.3 | CI failure with no code change | PR #18 | 2026-12-16 |
+
+The changelog audit found two PRs with no entry (#15 and #16). The "update `CHANGELOG.md`" item was already on my pull request checklist, and I had not applied it consistently.
+
+### 5.3 The CI failure, and what it taught me
+
+On 2026-12-16 every pull request began failing with the error `'tokenizers.Tokenizer' object has no attribute 'enable_truncation'` (90 failed, 18 errors, 267 passed). My PR changed only two documentation files, so it could not be the cause.
+
+I compared the package versions from the last passing CI run (2026-11-29) with the failing run. One package had changed: `tokenizers` went from 0.23.3 to 1.0.0. I never listed that package; ChromaDB depends on it, so CI installed whatever version was newest that day, and the new version removed a method ChromaDB still calls. My laptop kept the old version, so all 375 tests passed locally. PR #18 pins `tokenizers==0.23.3`, and its own CI run going green was the proof the fix works. The project has no lockfile, so an upstream release could break it again.
+
+---
+
+## 6. What is not finished
+
+Status as of `main` on 2026-12-16.
+
+### 6.1 How the project was scoped
+
+I scoped the project into two delivery phases. **v1** is built, tested and demonstrated: take the quiz, score it, retrieve the matching coaching content, and show it. **v2** is writing the personalized result with an AI model, deploying the app, logging which content led to each result, and answering free-text situations. v2 needs more time than one semester allowed.
+
+The architecture was built with v2 in mind, so none of v2 requires redoing v1:
+
+- The content library is markdown files tagged by layer, style and tier, so content can grow without code changes.
+- Every retrieved chunk carries a source ID, the traceability a written result and a content log (items 4b and 10) will need.
+- Retrieval is a separate step from the result screen, so a text-generation step can slot between them.
+- The app already falls back gracefully when the library cannot load (item 4e), the pattern item 11 extends to a failing generation call.
+
+Every item below either does not change what v1 does or belongs to v2. The honest cost is that v1 is the retrieval half of a RAG app: it shows retrieved content and does not write new text from it.
+
+### 6.2 Status of every unfinished item
+
+| Items | What they are for | Phase | Status | Why they were left |
+|---|---|---|---|---|
+| 4b, 4c, 4d | Written result through TensorX, a banned-phrase list, brand-voice checks on the result | v2 | Not built | They need the generation step, and v1 shows retrieved content directly |
+| 6, 7, 10, 11 | Public URL, persistence after redeploy, logging which chunks led to a result, fallback if generation fails | v2 | Not started | v1 ran locally for testing and the demo, and these need a hosted app and the written result |
+| 13, 14, 15 | Situational coaching content, a "type your situation" box, a kind redirect for out-of-scope questions | v2 | Deferred | The next planned upgrade |
+| 4i, and the archetype comparison the original quiz showed | Style name emphasis, and showing how a user stacks up against the other archetypes | v1, cosmetic | Not built | Result is correct without them. The comparison needs its own spec (comment #7) |
+| 5, 8, 9 | Redeploy the static quiz, README on a clean machine, 5+ testers | Process | Not started | The original quiz was not touched. The README was setup-tested for Stage 3, and two testers took part |
+| 16, 17, 19 | Extra scoring tests, and an automatic retrieval-quality check | Test hardening | Deferred on purpose | The spec did not require them, and item 19 is more infrastructure than a semester project needs |
+| 21 | Detect a stale local search index after content edits | v1 hardening | Logged, not built | Affects the developer workflow, not what a user sees when the index is built fresh |
+
+### 6.3 Other limits
+
+- **47 tests are skipped, and none is a failure.** 44 look for the original `werkitgirls-resources` HTML file and 3 look for the old external `knowledge_base` folder. None of those files is in this repo, so these tests also skip in CI. The last 3 still point at the old external folder and not at the copy now in `content_library/`, so they cannot check what this repo ships.
+- **Retrieval quality is judged by eye.** Nothing automatic measures whether the retrieved content is good, only that it is the right shape and from the right bucket.
+- **No lockfile.** Only `tokenizers` is pinned, so other dependencies can still change underneath the project.
+
+---
+
+## 7. Live demonstration
+
+The demo runs locally with `streamlit run app.py` after pulling `main`, confirming the last CI run is green, and rebuilding the local search index so it shows the item 20 text (item 21 means an old index would show old text). The order is:
+
+1. **The problem.** The original quiz gave generic bucket feedback.
+2. **The app.** Take the quiz as one style, then retake from the bottom as another, and compare the content.
+3. **The feedback chain, live.** Comment #1 in `docs/feedback-log.md`, the 4h backlog row and its amendment, the spec, the six matching tests, line 265 of `app.py`, and PR #15.
+4. **The tests and CI.** The passing run, and the story of PR #17 red, the version comparison, and PR #18 green.
+5. **What is not done.** Item 4i and item 21, with the plan for each.
+
+---
+
+## 8. Reflection: what would have made me more effective
+
+### 8.1 My hypothesis, and what I found
+
+I started the semester with a hypothesis: I could build working software without knowing how to code, by directing AI. This report supports it in part. I shipped 18 pull requests and a suite of 375 passing tests, and the code itself was not what held me back. What held me back was not understanding the tools around the code. I learned through hands-on grit, and I now see how much faster I could have moved.
+
+### 8.2 Too many tools and no map
+
+In the first week we covered LLMs, TensorX, Streamlit, Render, VS Code, GitHub and Kilo, and I could not see how they fit together. At the time I did not understand what Kilo did or why I had downloaded it.
+
+The templates (the pull request template, the routine, and the rules in `CLAUDE.md`) helped a great deal, and I also used them as a crutch. I followed the steps without understanding what each tool was doing underneath. I did not know the project used ChromaDB until CI failed on one of its hidden dependencies. The AI tools chose it while building the vector store, and I approved the specs without asking what each tool was or what it depended on.
+
+The cost showed up as time spent on the "how" instead of the "what": rework from working on the wrong branch, git steps I had to be walked through, and a failing CI run (Section 5.3) that I could not diagnose alone. Even a high-level map of the tools would have removed much of that. I mean what each one is, what it depends on, and how a change travels from my editor to GitHub to CI. Knowing about version pinning and the difference between "works on my machine" and "works on a clean install" would have prevented the 2026-12-16 failure.
+
+### 8.3 Design came too late
+
+I did not check the design in Streamlit until week 6. I was too deep in technical language and workflow to nail down the design and the end result with my AI coach first. The alpha showed what that cost. All three changes that testers asked for (the Retake button, the size of the style name, and the length of the text) were about how the screen reads and flows, not about whether the code worked. I could have seen each of them myself, early, by looking at the screen.
+
+Checking the code and opening a pull request are not enough on their own. Tests passed while the interface was wrong more than once. Two Retake bugs in item 18a (stale result text, and checkmarks that did not visually clear) were found only by clicking through in a browser, and so was the missing full-card highlight in item 4g.
+
+### 8.4 Trust, but verify
+
+The other problem was trusting too much when I knew so little. I already had a working, deterministic quiz at tools.werkitgirls.com, and I asked for v1 to be built on that complete design. It was not built that way. The colors were missing. The boxes around the action items were missing. The action items themselves pulled from the new markdown files instead of matching the original. And the original's archetype result, which showed how you stack up against the other archetypes, was not carried over. If I had compared the build against the original early, I would have seen this large mismatch right away, before the build got deep.
+
+Some of it was fixed later. The 4g amendment restyled the option cards to match the original (PR #14), and item 20 replaced the action-item and superpower and growth text to match the live tool (PR #16), a gap I found on 2026-11-22 by comparing the live app side by side. Some of it was not caught until user testing: comment #7 asked for the other three archetypes and the tester's second-closest one, which the original quiz already showed.
+
+Each gap is cosmetic and fixable. But rework is still slow in an AI world, and patching one piece at a time on top of a build that started in the wrong direction can lead to what developers call spaghetti code: tangled changes that are hard to follow and hard to change safely. The lesson is to trust, but verify along the way, and to compare every milestone against the original before building on it.
+
+### 8.5 What I would do differently
+
+1. **Draw a map of the tools in week one.** For every tool, ask what it is, what it depends on, and how it could break.
+2. **Spend much more time up front on design.** Settle the user experience and flow with my AI coach, and look at real screens in Streamlit in the first two weeks, before writing specs.
+3. **Write a checklist from the original quiz before building.** List its colors, boxes, action items and archetype comparison, and compare every milestone against it.
+4. **Check every feature in the interface,** not only the code and the pull request.
+5. **Pin dependencies and set up CI on day one.**
+6. **Put the changelog update inside every pull request** and not after.
+7. **Write the stale-index check (item 21) when the cache is introduced,** not after a content edit exposes it.
+
+### 8.6 How I would work next time
+
+In this project I was the orchestrator by hand. I carried work between four tools (Claude, DeepSeek, Claude Code and ChatGPT), each with a defined job, and I was the one routing between them. Now that I understand how AI agents can work with each other, I would have them work together and build an AI to orchestrate them, handling the routing. I would be the designer, the judge and the approver. That is how I lead people: set the direction, define what good looks like, review the work, and approve it. The orchestrated agents would become my IT team.
+
+### 8.7 Skills that would have made me more effective
+
+- **Reading a test run.** When 90 tests failed and 18 errored on 2026-12-16, the useful skill was seeing that one repeated error pointed to one cause, and that a documentation-only change could not have produced it. I got there with guidance. Doing it alone is a skill to build.
+- **Evaluating retrieval.** I can explain chunking, embeddings and filtering well enough to use them, but I could not judge whether the retrieved content was good without a way to measure it. Basic skill in evaluating retrieval would have let me build the check in item 19 instead of deferring it.
+- **Writing acceptance criteria around the problem.** My first criterion for the Retake button described a solution (add a second button, which was also the tester's own suggestion) instead of the problem (people cannot find it). I now write criteria around what a user can do, then check that the proposed fix delivers it.
+- **Test design and thinking about what can go wrong.** The best review findings were tests that could not fail, and security gaps I would not have raised on my own. Asking "what would have to break for this test to fail?" and "what could an unkind user do here?" belongs in the spec, not only in review.
+
+---
+
+## Glossary
+
+- **Acceptance criteria.** The exact, checkable conditions that say a backlog item is done.
+- **CI (continuous integration).** A service that runs the full test suite automatically every time someone proposes a change.
+- **Chunk.** A piece of a content file, small enough to be searched and returned on its own.
+- **Embedding.** A list of numbers that represents the meaning of a piece of text, so similar texts end up close together.
+- **Pin (a dependency).** Fixing a package to one exact version so a newer release cannot change the project's behavior unnoticed.
+- **RAG (retrieval-augmented generation).** Looking up the most relevant passages from a curated library first, then building the answer from them.
+- **Vector store.** A database that stores chunks and their embeddings and finds the closest matches.
