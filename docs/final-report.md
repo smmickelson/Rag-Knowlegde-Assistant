@@ -315,7 +315,7 @@ In this project I was the orchestrator by hand. I carried work between four tool
 
 ### 8.7 Skills that would have made me more effective
 
-- **Reading a test run.** When 108 tests failed on 2026-12-16, the useful skill was seeing that one repeated error pointed to one cause, and that a documentation-only change could not have produced it. I got there with guidance. Doing it alone is a skill to build.
+- **Reading a test run.** When 90 tests failed and 18 errored on 2026-12-16, the useful skill was seeing that one repeated error pointed to one cause, and that a documentation-only change could not have produced it. I got there with guidance. Doing it alone is a skill to build.
 - **Evaluating retrieval.** I can explain chunking, embeddings and filtering well enough to use them, but I could not judge whether the retrieved content was good without a way to measure it. Basic skill in evaluating retrieval would have let me build the check in item 19 instead of deferring it.
 - **Writing acceptance criteria around the problem.** My first criterion for the Retake button described a solution (add a second button, which was also the tester's own suggestion) instead of the problem (people cannot find it). I now write criteria around what a user can do, then check that the proposed fix delivers it.
 - **Test design and thinking about what can go wrong.** The best review findings were tests that could not fail, and security gaps I would not have raised on my own. Asking "what would have to break for this test to fail?" and "what could an unkind user do here?" belongs in the spec, not only in review.
